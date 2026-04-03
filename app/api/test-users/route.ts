@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 
+export const dynamic = "force-dynamic";
+
 export async function GET() {
   const envUsers = (process.env.TEST_USER_EMAILS || "")
     .split(",")
@@ -11,7 +13,16 @@ export async function GET() {
     envUsers.push(process.env.TEST_OAUTH_EMAIL.toLowerCase());
   }
 
-  const dbUsers = await prisma.testLoginUser.findMany({ orderBy: { createdAt: "asc" } });
+  let dbUsers: Array<{ email: string }> = [];
+  try {
+    dbUsers = await prisma.testLoginUser.findMany({
+      orderBy: { createdAt: "asc" },
+      select: { email: true },
+    });
+  } catch {
+    dbUsers = [];
+  }
+
   const merged = Array.from(new Set([...envUsers, ...dbUsers.map((user) => user.email.toLowerCase())]));
 
   return NextResponse.json({ users: merged });
