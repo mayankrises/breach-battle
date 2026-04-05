@@ -8,12 +8,12 @@ datasource db {
 }
 
 model User {
-  id            String    @id @default(cuid())
-  email         String    @unique
-  name          String?
-  image         String?
-  teamId        String?
-  team          Team?     @relation(fields: [teamId], references: [id])
+  id     String  @id @default(cuid())
+  email  String  @unique
+  name   String?
+  image  String?
+  teamId String?
+  team   Team?   @relation(fields: [teamId], references: [id])
 }
 
 model Team {
@@ -25,24 +25,28 @@ model Team {
 }
 
 model Matchup {
-  id          String   @id @default(cuid())
-  round       Int      // 1 = Quarter, 2 = Semi, 3 = Final
+  id          String  @id @default(cuid())
+  round       Int
   teamAId     String?
   teamBId     String?
   teamAScore  Int?
   teamBScore  Int?
   winnerId    String?
-  nextMatchId String?  // Reference to move winner forward
-  order       Int      // Sorting order within the round
+  nextMatchId String?
+  order       Int
+
+  matchChallenges MatchChallenge[]
+  submissions     ChallengeSubmission[]
+  session         MatchSession?
 
   @@index([nextMatchId])
 }
 
 model TournamentState {
-  id                String   @id
+  id                 String    @id
   countdownStartedAt DateTime?
   countdownEndsAt    DateTime?
-  updatedAt          DateTime @updatedAt
+  updatedAt          DateTime  @updatedAt
 }
 
 model AdminAccount {
@@ -56,4 +60,59 @@ model TestLoginUser {
   email     String   @unique
   name      String?
   createdAt DateTime @default(now())
+}
+
+model Challenge {
+  id          String   @id @default(cuid())
+  title       String
+  description String
+  category    String   @default("Misc")
+  difficulty  String   @default("Medium")
+  points      Int      @default(100)
+  flag        String
+  fileUrls    String[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  matchChallenges MatchChallenge[]
+  submissions     ChallengeSubmission[]
+}
+
+model MatchChallenge {
+  id          String    @id @default(cuid())
+  matchupId   String
+  challengeId String
+  orderNum    Int
+
+  matchup   Matchup   @relation(fields: [matchupId], references: [id], onDelete: Cascade)
+  challenge Challenge @relation(fields: [challengeId], references: [id], onDelete: Cascade)
+
+  @@unique([matchupId, challengeId])
+  @@unique([matchupId, orderNum])
+  @@index([matchupId])
+}
+
+model ChallengeSubmission {
+  id          String   @id @default(cuid())
+  teamId      String
+  matchupId   String
+  challengeId String
+  flag        String
+  isCorrect   Boolean
+  solvedAt    DateTime @default(now())
+
+  matchup   Matchup   @relation(fields: [matchupId], references: [id], onDelete: Cascade)
+  challenge Challenge @relation(fields: [challengeId], references: [id], onDelete: Cascade)
+
+  @@index([teamId, matchupId])
+}
+
+model MatchSession {
+  id               String    @id @default(cuid())
+  matchupId        String    @unique
+  scheduledStartAt DateTime  // When challenges are revealed and the 15-min clock begins
+  endsAt           DateTime  // scheduledStartAt + 15 min
+  status           String    @default("SCHEDULED") // SCHEDULED | ACTIVE | COMPLETED
+
+  matchup Matchup @relation(fields: [matchupId], references: [id], onDelete: Cascade)
 }

@@ -10,15 +10,22 @@ export default async function Dashboard() {
 
   if (!session) redirect("/auth/signin");
 
-  const [teams, fixtures, tournamentState, adminAccounts, testUsers] = await Promise.all([
+  const [teams, fixtures, tournamentState, adminAccounts, testUsers, challenges] = await Promise.all([
     prisma.team.findMany({ include: { members: true }, orderBy: { createdAt: "asc" } }),
-    prisma.matchup.findMany({ orderBy: { order: "asc" } }),
+    prisma.matchup.findMany({
+      orderBy: { order: "asc" },
+      include: {
+        matchChallenges: { select: { id: true, orderNum: true } },
+        session: { select: { status: true, scheduledStartAt: true, endsAt: true } },
+      },
+    }),
     prisma.tournamentState.findUnique({ where: { id: "singleton" } }),
     prisma.adminAccount.findMany({ orderBy: { createdAt: "asc" } }),
     prisma.testLoginUser.findMany({ orderBy: { createdAt: "asc" } }),
+    prisma.challenge.findMany({ orderBy: { createdAt: "asc" } }),
   ]);
 
-  const teamMap = new Map(teams.map((team) => [team.id, team]));
+  const teamMap = new Map(teams.map((t) => [t.id, t]));
   const fixtureDisplay = fixtures.map((match) => ({
     ...match,
     teamA: match.teamAId ? teamMap.get(match.teamAId) ?? null : null,
@@ -26,7 +33,7 @@ export default async function Dashboard() {
     winner: match.winnerId ? teamMap.get(match.winnerId) ?? null : null,
   }));
 
-  // Admin Side View
+  // Admin view
   if (session.user.isAdmin) {
     return (
       <AdminPanel
@@ -35,34 +42,51 @@ export default async function Dashboard() {
         tournamentState={tournamentState}
         adminAccounts={adminAccounts}
         testUsers={testUsers}
+        challenges={challenges}
       />
     );
   }
 
-  // Participant Side View
+  // Participant view
   const user = await prisma.user.findUnique({
     where: { email: session.user.email! },
-    include: { team: { include: { members: true } } }
+    include: { team: { include: { members: true } } },
   });
 
   return (
-    <div className="container mx-auto max-w-7xl p-6">
-      <header className="mb-8 flex flex-col gap-4 rounded-3xl border border-white/10 bg-slate-950/80 p-6 text-white shadow-2xl shadow-black/20 backdrop-blur sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <p className="text-sm uppercase tracking-[0.3em] text-red-300">Breach Battle</p>
-          <h1 className="text-3xl font-black tracking-tight">Fast-paced knockout tournament</h1>
-        </div>
-        <div className="text-right">
-          <p className="text-sm font-medium">{user?.name}</p>
-          <p className="text-xs text-gray-500">{user?.email}</p>
-        </div>
-      </header>
+    <div className="min-h-screen bg-slate-950 text-white">
+      {/* Ambient background */}
+      <div className="fixed inset-0 overflow-hidden pointer-events-none">
+        <div className="absolute -top-40 right-0 h-80 w-80 rounded-full bg-red-500/4 blur-3xl" />
+        <div className="absolute bottom-0 left-1/4 h-64 w-64 rounded-full bg-cyan-500/4 blur-3xl" />
+      </div>
 
-      <ParticipantView 
-        userTeam={user?.team} 
-        fixtures={fixtureDisplay} 
-        tournamentState={tournamentState}
-      />
+      <div className="relative mx-auto max-w-5xl p-4 sm:p-6">
+        {/* Header */}
+        <header className="mb-6 rounded-2xl border border-red-500/20 bg-slate-900/80 p-5 backdrop-blur">
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div>
+              <p className="text-[11px] font-bold uppercase tracking-[0.3em] text-red-400 mb-0.5">
+                Breach Battle
+              </p>
+              <h1 className="text-2xl font-black tracking-tight text-white">
+                Fast-paced CTF Knockout
+              </h1>
+              <p className="text-xs text-slate-500 mt-0.5">Solve challenges. Eliminate opponents. Rise to the top.</p>
+            </div>
+            <div className="text-right">
+              <p className="text-sm font-semibold text-white">{user?.name}</p>
+              <p className="text-xs text-slate-500">{user?.email}</p>
+            </div>
+          </div>
+        </header>
+
+        <ParticipantView
+          userTeam={user?.team}
+          fixtures={fixtureDisplay}
+          tournamentState={tournamentState}
+        />
+      </div>
     </div>
   );
 }

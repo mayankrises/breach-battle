@@ -3,7 +3,12 @@ import CredentialsProvider from "next-auth/providers/credentials";
 import GoogleProvider from "next-auth/providers/google";
 import { prisma } from "@/lib/db";
 
-const ADMIN_EMAILS = ["admin1@iiitl.ac.in", "admin2@iiitl.ac.in"];
+const ADMIN_EMAILS = [
+  "admin1@iiitl.ac.in",
+  "admin2@iiitl.ac.in",
+  "lcs2024052@iiitl.ac.in",
+  "lit2024042@iiitl.ac.in",
+];
 const ALLOWED_DOMAIN = "@iiitl.ac.in";
 const TEST_EMAIL = process.env.TEST_OAUTH_EMAIL?.toLowerCase();
 const TEST_ADMIN_EMAIL = process.env.TEST_ADMIN_EMAIL?.toLowerCase() || "da@da.da";
