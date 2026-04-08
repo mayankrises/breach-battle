@@ -71,6 +71,7 @@ model Challenge {
   points      Int      @default(100)
   flag        String
   fileUrls    String[]
+  round       Int?     // null = unassigned; set to a round number to restrict to that round
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 

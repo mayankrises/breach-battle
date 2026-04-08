@@ -73,11 +73,14 @@ export async function GET(_req: NextRequest, { params }: { params: { matchId: st
     where: { matchupId: params.matchId, isCorrect: true },
   });
 
-  return NextResponse.json({
-    matchup: updated,
-    submissions: correctSubmissions,
-    teamASolves: correctSubmissions.filter((s) => s.teamId === updated?.teamAId).length,
-    teamBSolves: correctSubmissions.filter((s) => s.teamId === updated?.teamBId).length,
-    totalChallenges: matchup.matchChallenges.length,
-  });
+  return NextResponse.json(
+    {
+      matchup: updated,
+      submissions: correctSubmissions,
+      teamASolves: correctSubmissions.filter((s) => s.teamId === updated?.teamAId).length,
+      teamBSolves: correctSubmissions.filter((s) => s.teamId === updated?.teamBId).length,
+      totalChallenges: matchup.matchChallenges.length,
+    },
+    { headers: { "Cache-Control": "no-store" } },
+  );
 }

@@ -72,12 +72,15 @@ export async function GET(_req: NextRequest, { params }: { params: { matchId: st
           },
   }));
 
-  return NextResponse.json({
-    ...matchup,
-    teamA: matchup.teamAId ? teamMap.get(matchup.teamAId) ?? null : null,
-    teamB: matchup.teamBId ? teamMap.get(matchup.teamBId) ?? null : null,
-    matchChallenges: challengesForResponse,
-    submissions,
-    userTeamId: user?.teamId ?? null,
-  });
+  return NextResponse.json(
+    {
+      ...matchup,
+      teamA: matchup.teamAId ? teamMap.get(matchup.teamAId) ?? null : null,
+      teamB: matchup.teamBId ? teamMap.get(matchup.teamBId) ?? null : null,
+      matchChallenges: challengesForResponse,
+      submissions,
+      userTeamId: user?.teamId ?? null,
+    },
+    { headers: { "Cache-Control": "no-store" } },
+  );
 }

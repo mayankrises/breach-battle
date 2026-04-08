@@ -33,6 +33,7 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
       ...(difficulty && { difficulty: difficulty.trim() }),
       ...(points !== undefined && { points: Number(points) }),
       ...(flag && { flag: flag.trim() }),
+      ...("round" in body && { round: body.round != null && body.round !== "" ? Number(body.round) : null }),
     },
   });
 

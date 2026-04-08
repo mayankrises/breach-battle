@@ -16,6 +16,7 @@ export default function ParticipantView({ userTeam, fixtures, tournamentState }:
   const [renameTeamName, setRenameTeamName] = useState("");
   const [now, setNow] = useState(Date.now());
   const [teamActionStatus, setTeamActionStatus] = useState("");
+  const [leavingTeam, setLeavingTeam] = useState(false);
   const [joinCodeStatus, setJoinCodeStatus] = useState("");
   const [createError, setCreateError] = useState("");
   const [joinError, setJoinError] = useState("");
@@ -131,6 +132,20 @@ export default function ParticipantView({ userTeam, fixtures, tournamentState }:
     else {
       const data = await res.json().catch(() => ({}));
       setTeamActionStatus(data.error || "Rename failed.");
+    }
+  };
+
+  const handleLeaveTeam = async () => {
+    if (!confirm("Leave your team? If you're the last member, the team will be deleted.")) return;
+    setLeavingTeam(true);
+    setTeamActionStatus("Leaving team...");
+    const res = await fetch("/api/team/leave", { method: "POST" });
+    if (res.ok) {
+      router.refresh();
+    } else {
+      const data = await res.json().catch(() => ({}));
+      setTeamActionStatus(data.error || "Failed to leave team.");
+      setLeavingTeam(false);
     }
   };
 
@@ -274,6 +289,13 @@ export default function ParticipantView({ userTeam, fixtures, tournamentState }:
             className="inline-flex items-center gap-1.5 rounded-xl border border-slate-600/30 bg-slate-700/30 px-4 py-2 text-sm font-semibold text-white transition hover:bg-slate-700/60"
           >
             <Pencil className="h-3.5 w-3.5" /> Rename
+          </button>
+          <button
+            onClick={handleLeaveTeam}
+            disabled={leavingTeam}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-amber-500/20 bg-amber-500/8 px-4 py-2 text-sm font-semibold text-amber-300 transition hover:bg-amber-500/15 disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            <Users className="h-3.5 w-3.5" /> Leave Team
           </button>
           <button
             onClick={() => signOut({ callbackUrl: "/auth/signin" })}

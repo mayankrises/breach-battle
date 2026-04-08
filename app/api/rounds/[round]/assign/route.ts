@@ -3,9 +3,13 @@ import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { NextRequest, NextResponse } from "next/server";
 
-function pickRandom<T>(arr: T[], count: number): T[] {
-  const shuffled = [...arr].sort(() => Math.random() - 0.5);
-  return shuffled.slice(0, Math.min(count, shuffled.length));
+function shuffle<T>(arr: T[]): T[] {
+  const a = [...arr];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
 }
 
 export async function POST(req: NextRequest, { params }: { params: { round: string } }) {
@@ -19,7 +23,10 @@ export async function POST(req: NextRequest, { params }: { params: { round: stri
     return NextResponse.json({ error: "Invalid round number." }, { status: 400 });
   }
 
-  // Get all matches in this round
+  const body = await req.json().catch(() => ({}));
+  // challengesPerMatch: how many challenges each match gets (default 2)
+  const challengesPerMatch: number = Math.max(1, parseInt(body.challengesPerMatch ?? "2", 10));
+
   const matches = await prisma.matchup.findMany({
     where: { round },
     orderBy: { order: "asc" },
@@ -29,52 +36,63 @@ export async function POST(req: NextRequest, { params }: { params: { round: stri
     return NextResponse.json({ error: `No matches found in round ${round}.` }, { status: 404 });
   }
 
-  // Get all available challenges
-  const allChallenges = await prisma.challenge.findMany({ orderBy: { createdAt: "asc" } });
-
-  if (allChallenges.length < 2) {
-    return NextResponse.json({ error: "Need at least 2 challenges in the challenge bank." }, { status: 400 });
+  const liveMatches = matches.filter((m) => m.teamAId && m.teamBId);
+  if (!liveMatches.length) {
+    return NextResponse.json({ error: "No matches with both teams assigned in this round." }, { status: 400 });
   }
 
-  // Pick 6-8 challenges for the round pool
-  const poolSize = Math.min(Math.floor(Math.random() * 3) + 6, allChallenges.length); // 6, 7, or 8
-  const roundPool = pickRandom(allChallenges, poolSize);
+  // Only use challenges tagged for this round; fall back to untagged (round = null) ones if none exist
+  const roundChallenges = await prisma.challenge.findMany({
+    where: { round },
+    orderBy: { createdAt: "asc" },
+  });
+  const allChallenges = roundChallenges.length > 0
+    ? roundChallenges
+    : await prisma.challenge.findMany({ where: { round: null }, orderBy: { createdAt: "asc" } });
 
-  // For each match, assign 2 random challenges from the round pool
+  if (allChallenges.length === 0) {
+    return NextResponse.json({
+      error: `No challenges assigned to round ${round}. Tag challenges with round ${round} (or leave round blank for a global pool).`,
+    }, { status: 400 });
+  }
+  if (allChallenges.length < challengesPerMatch) {
+    return NextResponse.json({
+      error: `Need at least ${challengesPerMatch} challenges for round ${round}. Only ${allChallenges.length} available.`,
+    }, { status: 400 });
+  }
+
+  // Shuffle round pool, then distribute sequentially — no match gets the same challenge as another
+  const totalNeeded = liveMatches.length * challengesPerMatch;
+  let pool = shuffle(allChallenges);
+
+  // If pool smaller than needed, repeat the pool (cycle)
+  while (pool.length < totalNeeded) {
+    pool = [...pool, ...shuffle(allChallenges)];
+  }
+
   const results = [];
-  for (const match of matches) {
-    if (!match.teamAId || !match.teamBId) continue; // Skip bye matches
+  for (let i = 0; i < liveMatches.length; i++) {
+    const match = liveMatches[i];
+    const slice = pool.slice(i * challengesPerMatch, i * challengesPerMatch + challengesPerMatch);
 
-    // Delete existing assignments for this match
     await prisma.matchChallenge.deleteMany({ where: { matchupId: match.id } });
-
-    // Pick 2 from pool for this specific match
-    const matchChallenges = pickRandom(roundPool, 2);
-
     await prisma.matchChallenge.createMany({
-      data: matchChallenges.map((c, i) => ({
+      data: slice.map((c, idx) => ({
         matchupId: match.id,
         challengeId: c.id,
-        orderNum: i + 1,
+        orderNum: idx + 1,
       })),
     });
 
     results.push({
       matchId: match.id,
-      challenges: matchChallenges.map((c) => ({ id: c.id, title: c.title })),
+      challenges: slice.map((c) => ({ id: c.id, title: c.title })),
     });
   }
 
-  return NextResponse.json({
-    success: true,
-    round,
-    poolSize,
-    roundPool: roundPool.map((c) => ({ id: c.id, title: c.title })),
-    assignments: results,
-  });
+  return NextResponse.json({ success: true, round, challengesPerMatch, assignments: results });
 }
 
-// GET: see current assignments for a round
 export async function GET(_req: NextRequest, { params }: { params: { round: string } }) {
   const session = await getServerSession(authOptions);
   if (!session?.user?.isAdmin) {
@@ -82,7 +100,6 @@ export async function GET(_req: NextRequest, { params }: { params: { round: stri
   }
 
   const round = parseInt(params.round, 10);
-
   const matches = await prisma.matchup.findMany({
     where: { round },
     include: {

@@ -1,8 +1,8 @@
 "use client";
 import {
   Play, ShieldCheck, Save, Plus, UserCog, UserPlus, Trash2, LogIn,
-  Settings, Flag, Upload, Edit3, X, ChevronDown, ChevronUp, Zap,
-  Users, Swords, Database, Trophy
+  Flag, Upload, Edit3, X, ChevronDown, ChevronUp, Zap,
+  Users, Swords, Trophy, Clock
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -20,6 +20,7 @@ type Challenge = {
   points: number;
   flag: string;
   fileUrls: string[];
+  round: number | null;
 };
 
 const CATEGORIES = ["Web", "Crypto", "Forensics", "Pwn", "Rev", "OSINT", "Misc"];
@@ -43,7 +44,7 @@ const catColor: Record<string, string> = {
 // ----- Challenge Manager Sub-Component -----
 function ChallengeManager({ challenges, onRefresh }: { challenges: Challenge[]; onRefresh: () => void }) {
   const [form, setForm] = useState({
-    title: "", description: "", category: "Web", difficulty: "Medium", points: 100, flag: "",
+    title: "", description: "", category: "Web", difficulty: "Medium", points: 100, flag: "", round: "" as number | "",
   });
   const [editingId, setEditingId] = useState<string | null>(null);
   const [status, setStatus] = useState("");
@@ -55,7 +56,7 @@ function ChallengeManager({ challenges, onRefresh }: { challenges: Challenge[]; 
   const [pendingUploadChallengeId, setPendingUploadChallengeId] = useState<string | null>(null);
 
   const resetForm = () => {
-    setForm({ title: "", description: "", category: "Web", difficulty: "Medium", points: 100, flag: "" });
+    setForm({ title: "", description: "", category: "Web", difficulty: "Medium", points: 100, flag: "", round: "" });
     setEditingId(null);
     setStatus("");
   };
@@ -90,7 +91,7 @@ function ChallengeManager({ challenges, onRefresh }: { challenges: Challenge[]; 
   };
 
   const startEdit = (c: Challenge) => {
-    setForm({ title: c.title, description: c.description, category: c.category, difficulty: c.difficulty, points: c.points, flag: c.flag });
+    setForm({ title: c.title, description: c.description, category: c.category, difficulty: c.difficulty, points: c.points, flag: c.flag, round: c.round ?? "" });
     setEditingId(c.id);
     setExpandedId(null);
   };
@@ -139,7 +140,7 @@ function ChallengeManager({ challenges, onRefresh }: { challenges: Challenge[]; 
           <Zap className="h-4 w-4" /> Assign Challenges to Round
         </h3>
         <p className="mb-3 text-xs text-slate-400">
-          Randomly picks 6–8 challenges and assigns 2 per match in the specified round.
+          Distributes challenges tagged for that round across its matches (no repeats). Falls back to untagged challenges if none are tagged for the round.
         </p>
         <div className="flex gap-2">
           <input
@@ -182,7 +183,7 @@ function ChallengeManager({ challenges, onRefresh }: { challenges: Challenge[]; 
             rows={4}
             className="w-full rounded-xl border border-slate-600/50 bg-slate-800/80 px-3 py-2 text-sm text-white placeholder-slate-500 focus:border-cyan-500/50 focus:outline-none resize-none"
           />
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
             <select
               value={form.category}
               onChange={(e) => setForm((p) => ({ ...p, category: e.target.value }))}
@@ -203,6 +204,15 @@ function ChallengeManager({ challenges, onRefresh }: { challenges: Challenge[]; 
               onChange={(e) => setForm((p) => ({ ...p, points: Number(e.target.value) }))}
               placeholder="Points"
               className="rounded-xl border border-slate-600/50 bg-slate-800/80 px-3 py-2 text-sm text-white"
+            />
+            <input
+              type="number"
+              min={1}
+              value={form.round}
+              onChange={(e) => setForm((p) => ({ ...p, round: e.target.value === "" ? "" : Number(e.target.value) }))}
+              placeholder="Round (optional)"
+              title="Restrict this challenge to a specific round. Leave blank to make it available to all rounds."
+              className="rounded-xl border border-purple-500/30 bg-purple-500/5 px-3 py-2 text-sm text-purple-300 placeholder-slate-500"
             />
             <input
               value={form.flag}
@@ -270,6 +280,10 @@ function ChallengeManager({ challenges, onRefresh }: { challenges: Challenge[]; 
                     {c.difficulty}
                   </span>
                   <span className="text-[10px] text-slate-500">{c.points}pts</span>
+                  {c.round != null
+                    ? <span className="rounded border border-purple-500/40 bg-purple-500/10 px-1.5 py-0.5 text-[10px] font-bold text-purple-400">R{c.round}</span>
+                    : <span className="rounded border border-slate-600/30 bg-slate-700/20 px-1.5 py-0.5 text-[10px] text-slate-500">any round</span>
+                  }
                 </div>
                 <p className="text-sm font-semibold text-white truncate">{c.title}</p>
               </div>
@@ -335,6 +349,267 @@ function ChallengeManager({ challenges, onRefresh }: { challenges: Challenge[]; 
           </div>
         ))}
       </div>
+    </div>
+  );
+}
+
+// ----- Match Challenge Editor (per-round manual assignment + extend) -----
+function MatchChallengeEditor({
+  fixtures,
+  challenges,
+  onRefresh,
+}: {
+  fixtures: any[];
+  challenges: Challenge[];
+  onRefresh: () => void;
+}) {
+  // Group fixtures by round
+  const rounds = fixtures.reduce<Record<number, any[]>>((acc, m) => {
+    if (!acc[m.round]) acc[m.round] = [];
+    acc[m.round].push(m);
+    return acc;
+  }, {});
+  const roundNumbers = Object.keys(rounds).map(Number).sort((a, b) => a - b);
+  const totalRounds = roundNumbers[roundNumbers.length - 1] ?? 1;
+
+  const getRoundLabel = (r: number) => {
+    if (r === totalRounds) return `Round ${r} — Final`;
+    if (r === totalRounds - 1) return `Round ${r} — Semi Finals`;
+    if (r === totalRounds - 2) return `Round ${r} — Quarter Finals`;
+    return `Round ${r}`;
+  };
+
+  // Per-round state
+  const [challengesPerMatch, setChallengesPerMatch] = useState<Record<number, number>>({});
+  const [autoStatus, setAutoStatus] = useState<Record<number, string>>({});
+
+  // Per-match state: selected challenge IDs (indexed by slot)
+  const [manualSelections, setManualSelections] = useState<Record<string, string[]>>({});
+  const [saveStatus, setSaveStatus] = useState<Record<string, string>>({});
+  const [extendMinutes, setExtendMinutes] = useState<Record<string, string>>({});
+  const [extendStatus, setExtendStatus] = useState<Record<string, string>>({});
+
+  // Initialise manualSelections from existing matchChallenges
+  useEffect(() => {
+    const initial: Record<string, string[]> = {};
+    for (const m of fixtures) {
+      const sorted = [...(m.matchChallenges ?? [])].sort((a: any, b: any) => a.orderNum - b.orderNum);
+      initial[m.id] = sorted.map((mc: any) => mc.challengeId ?? "");
+    }
+    setManualSelections(initial);
+  }, [fixtures]);
+
+  const autoAssign = async (round: number) => {
+    const cpm = challengesPerMatch[round] ?? 2;
+    setAutoStatus((p) => ({ ...p, [round]: "Assigning..." }));
+    const res = await fetch(`/api/rounds/${round}/assign`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ challengesPerMatch: cpm }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (res.ok) {
+      setAutoStatus((p) => ({ ...p, [round]: `Done — ${data.assignments?.length ?? 0} matches updated` }));
+      onRefresh();
+    } else {
+      setAutoStatus((p) => ({ ...p, [round]: data.error || "Failed" }));
+    }
+  };
+
+  const saveManual = async (matchId: string) => {
+    const ids = (manualSelections[matchId] ?? []).filter(Boolean);
+    if (!ids.length) { setSaveStatus((p) => ({ ...p, [matchId]: "Select at least 1 challenge." })); return; }
+    setSaveStatus((p) => ({ ...p, [matchId]: "Saving..." }));
+    const res = await fetch(`/api/matches/${matchId}/challenges`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ challengeIds: ids }),
+    });
+    const data = await res.json().catch(() => ({}));
+    setSaveStatus((p) => ({ ...p, [matchId]: res.ok ? "Saved!" : (data.error || "Failed") }));
+    if (res.ok) onRefresh();
+  };
+
+  const extendMatch = async (matchId: string) => {
+    const mins = Number(extendMinutes[matchId]);
+    if (!mins || mins < 1) { setExtendStatus((p) => ({ ...p, [matchId]: "Enter minutes > 0" })); return; }
+    setExtendStatus((p) => ({ ...p, [matchId]: "Extending..." }));
+    const res = await fetch(`/api/matches/${matchId}/extend`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ extraMinutes: mins }),
+    });
+    const data = await res.json().catch(() => ({}));
+    setExtendStatus((p) => ({ ...p, [matchId]: res.ok ? `+${mins} min added!` : (data.error || "Failed") }));
+    if (res.ok) onRefresh();
+  };
+
+  const setSlot = (matchId: string, slotIdx: number, challengeId: string) => {
+    setManualSelections((p) => {
+      const slots = [...(p[matchId] ?? [])];
+      slots[slotIdx] = challengeId;
+      return { ...p, [matchId]: slots };
+    });
+  };
+
+  const addSlot = (matchId: string) =>
+    setManualSelections((p) => ({ ...p, [matchId]: [...(p[matchId] ?? []), ""] }));
+
+  const removeSlot = (matchId: string, slotIdx: number) =>
+    setManualSelections((p) => {
+      const slots = [...(p[matchId] ?? [])];
+      slots.splice(slotIdx, 1);
+      return { ...p, [matchId]: slots };
+    });
+
+  return (
+    <div className="space-y-6">
+      {roundNumbers.map((round) => {
+        const matchesInRound = rounds[round].sort((a: any, b: any) => a.order - b.order);
+        const liveMatches = matchesInRound.filter((m: any) => m.teamAId && m.teamBId);
+        const cpm = challengesPerMatch[round] ?? 2;
+
+        return (
+          <div key={round} className="rounded-2xl border border-slate-700/40 bg-slate-900/60 p-5">
+            {/* Round header */}
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+              <h3 className="text-sm font-bold text-white">{getRoundLabel(round)}</h3>
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="flex items-center gap-1.5 rounded-xl border border-slate-600/40 bg-slate-800/60 px-3 py-1.5">
+                  <span className="text-xs text-slate-400">Challenges / match:</span>
+                  <input
+                    type="number"
+                    min={1}
+                    max={10}
+                    value={cpm}
+                    onChange={(e) => setChallengesPerMatch((p) => ({ ...p, [round]: Number(e.target.value) }))}
+                    className="w-12 rounded-lg border border-slate-600/40 bg-slate-700/60 px-2 py-0.5 text-center text-sm font-bold text-white"
+                  />
+                </div>
+                <button
+                  onClick={() => autoAssign(round)}
+                  disabled={liveMatches.length === 0}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-cyan-500/30 bg-cyan-500/15 px-4 py-1.5 text-xs font-bold text-cyan-300 transition hover:bg-cyan-500/25 disabled:opacity-40"
+                >
+                  <Zap className="h-3.5 w-3.5" /> Auto-distribute
+                </button>
+              </div>
+            </div>
+            {autoStatus[round] && (
+              <p className="mb-3 text-xs text-cyan-300">{autoStatus[round]}</p>
+            )}
+
+            {liveMatches.length === 0 && (
+              <p className="text-xs text-slate-500 italic">No matches with both teams in this round yet.</p>
+            )}
+
+            <div className="space-y-4">
+              {liveMatches.map((match: any) => {
+                const slots = manualSelections[match.id] ?? [];
+                const session = match.session;
+                const isActive = session?.status === "ACTIVE";
+                const isScheduled = session?.status === "SCHEDULED";
+                const hasSession = Boolean(session);
+
+                return (
+                  <div key={match.id} className="rounded-xl border border-slate-700/30 bg-slate-800/30 p-4 space-y-3">
+                    {/* Match header */}
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="text-sm font-bold text-white">
+                        {match.teamA?.name ?? "TBD"} <span className="text-slate-500 font-normal">vs</span> {match.teamB?.name ?? "TBD"}
+                      </p>
+                      <div className="flex items-center gap-2">
+                        {isActive && (
+                          <span className="flex items-center gap-1 rounded-full border border-cyan-500/30 bg-cyan-500/10 px-2 py-0.5 text-[10px] font-bold text-cyan-400">
+                            <span className="h-1.5 w-1.5 rounded-full bg-cyan-400 animate-pulse" /> LIVE
+                          </span>
+                        )}
+                        {isScheduled && (
+                          <span className="rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[10px] font-bold text-amber-400">
+                            SCHEDULED
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Challenge slots */}
+                    <div className="space-y-2">
+                      <p className="text-[11px] font-semibold uppercase tracking-widest text-slate-500">
+                        Challenge Slots
+                      </p>
+                      {slots.map((selected, idx) => (
+                        <div key={idx} className="flex items-center gap-2">
+                          <span className="w-5 shrink-0 text-center text-xs font-bold text-slate-500">{idx + 1}</span>
+                          <select
+                            value={selected}
+                            onChange={(e) => setSlot(match.id, idx, e.target.value)}
+                            className="flex-1 rounded-xl border border-slate-600/50 bg-slate-800/80 px-3 py-2 text-sm text-white"
+                          >
+                            <option value="">— pick challenge —</option>
+                            {challenges.map((c) => (
+                              <option key={c.id} value={c.id}>
+                                [{c.category}] {c.title} ({c.difficulty}, {c.points}pts)
+                              </option>
+                            ))}
+                          </select>
+                          <button
+                            onClick={() => removeSlot(match.id, idx)}
+                            className="rounded-lg border border-rose-500/20 bg-rose-500/10 p-1.5 text-rose-400 transition hover:bg-rose-500/20"
+                          >
+                            <X className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      ))}
+                      <div className="flex gap-2 pt-1">
+                        <button
+                          onClick={() => addSlot(match.id)}
+                          className="inline-flex items-center gap-1.5 rounded-xl border border-slate-600/30 bg-slate-700/30 px-3 py-1.5 text-xs font-semibold text-slate-300 transition hover:bg-slate-700/60"
+                        >
+                          <Plus className="h-3.5 w-3.5" /> Add slot
+                        </button>
+                        <button
+                          onClick={() => saveManual(match.id)}
+                          className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-500/30 bg-emerald-500/15 px-4 py-1.5 text-xs font-bold text-emerald-300 transition hover:bg-emerald-500/25"
+                        >
+                          <Save className="h-3.5 w-3.5" /> Save
+                        </button>
+                        {saveStatus[match.id] && (
+                          <span className="flex items-center text-xs text-slate-300">{saveStatus[match.id]}</span>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Extend duration */}
+                    {hasSession && (
+                      <div className="flex flex-wrap items-center gap-2 border-t border-slate-700/30 pt-3">
+                        <span className="text-xs text-slate-400 shrink-0">Extend duration:</span>
+                        <input
+                          type="number"
+                          min={1}
+                          max={120}
+                          placeholder="min"
+                          value={extendMinutes[match.id] ?? ""}
+                          onChange={(e) => setExtendMinutes((p) => ({ ...p, [match.id]: e.target.value }))}
+                          className="w-20 rounded-xl border border-slate-600/50 bg-slate-800/80 px-3 py-1.5 text-sm text-white"
+                        />
+                        <button
+                          onClick={() => extendMatch(match.id)}
+                          className="inline-flex items-center gap-1.5 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-xs font-bold text-amber-300 transition hover:bg-amber-500/20"
+                        >
+                          <Clock className="h-3.5 w-3.5" /> Add Time
+                        </button>
+                        {extendStatus[match.id] && (
+                          <span className="text-xs text-amber-300">{extendStatus[match.id]}</span>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        );
+      })}
     </div>
   );
 }
@@ -784,6 +1059,13 @@ export default function AdminPanel({ teams, fixtures, tournamentState, adminAcco
                 <Plus className="h-4 w-4" /> Save Fixture
               </button>
             </div>
+
+            {/* Challenge Assignment & Match Controls */}
+            <MatchChallengeEditor
+              fixtures={fixtures}
+              challenges={challenges ?? []}
+              onRefresh={() => router.refresh()}
+            />
           </div>
         )}
       </div>

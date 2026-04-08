@@ -10,20 +10,27 @@ export default async function Dashboard() {
 
   if (!session) redirect("/auth/signin");
 
-  const [teams, fixtures, tournamentState, adminAccounts, testUsers, challenges] = await Promise.all([
+  // Fetch core data needed by both admin and participant views
+  const [teams, fixtures, tournamentState] = await Promise.all([
     prisma.team.findMany({ include: { members: true }, orderBy: { createdAt: "asc" } }),
     prisma.matchup.findMany({
       orderBy: { order: "asc" },
       include: {
-        matchChallenges: { select: { id: true, orderNum: true } },
+        matchChallenges: { select: { id: true, orderNum: true, challengeId: true } },
         session: { select: { status: true, scheduledStartAt: true, endsAt: true } },
       },
     }),
     prisma.tournamentState.findUnique({ where: { id: "singleton" } }),
-    prisma.adminAccount.findMany({ orderBy: { createdAt: "asc" } }),
-    prisma.testLoginUser.findMany({ orderBy: { createdAt: "asc" } }),
-    prisma.challenge.findMany({ orderBy: { createdAt: "asc" } }),
   ]);
+
+  // Admin-only data — skip entirely for regular participants to reduce DB load
+  const [adminAccounts, testUsers, challenges] = session.user.isAdmin
+    ? await Promise.all([
+        prisma.adminAccount.findMany({ orderBy: { createdAt: "asc" } }),
+        prisma.testLoginUser.findMany({ orderBy: { createdAt: "asc" } }),
+        prisma.challenge.findMany({ orderBy: { createdAt: "asc" } }),
+      ])
+    : [[], [], []];
 
   const teamMap = new Map(teams.map((t) => [t.id, t]));
   const fixtureDisplay = fixtures.map((match) => ({

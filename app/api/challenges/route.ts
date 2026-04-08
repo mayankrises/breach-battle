@@ -23,7 +23,7 @@ export async function POST(req: NextRequest) {
   }
 
   const body = await req.json();
-  const { title, description, category, difficulty, points, flag } = body;
+  const { title, description, category, difficulty, points, flag, round } = body;
 
   if (!title?.trim() || !description?.trim() || !flag?.trim()) {
     return NextResponse.json({ error: "Title, description, and flag are required." }, { status: 400 });
@@ -38,6 +38,7 @@ export async function POST(req: NextRequest) {
       points: Number(points) || 100,
       flag: flag.trim(),
       fileUrls: [],
+      round: round != null && round !== "" ? Number(round) : null,
     },
   });
 
