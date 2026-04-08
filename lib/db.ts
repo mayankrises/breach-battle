@@ -14,8 +14,10 @@ function createPrismaClient() {
         // pgbouncer=true      — disables prepared statements, required for PgBouncer
         url: (() => {
           const base = process.env.DATABASE_URL ?? "";
+          // pgbouncer=true is already in the URL; only append pool tuning params
           const sep = base.includes("?") ? "&" : "?";
-          return `${base}${sep}connection_limit=5&pool_timeout=15&pgbouncer=true`;
+          const params = "connection_limit=5&pool_timeout=15";
+          return base.includes("connection_limit") ? base : `${base}${sep}${params}`;
         })(),
       },
     },

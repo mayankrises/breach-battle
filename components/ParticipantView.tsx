@@ -14,7 +14,7 @@ export default function ParticipantView({ userTeam, fixtures, tournamentState }:
   const [joinCode, setJoinCode] = useState("");
   const [teamName, setTeamName] = useState("");
   const [renameTeamName, setRenameTeamName] = useState("");
-  const [now, setNow] = useState(Date.now());
+  const [now, setNow] = useState<number | null>(null);
   const [teamActionStatus, setTeamActionStatus] = useState("");
   const [leavingTeam, setLeavingTeam] = useState(false);
   const [joinCodeStatus, setJoinCodeStatus] = useState("");
@@ -23,11 +23,13 @@ export default function ParticipantView({ userTeam, fixtures, tournamentState }:
   const router = useRouter();
 
   useEffect(() => {
+    setNow(Date.now()); // only set on client — avoids SSR/hydration mismatch
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
   }, []);
 
   const countdownText = (() => {
+    if (now === null) return "—";
     if (!tournamentState?.countdownEndsAt) return "Waiting for admin";
     const remaining = Math.max(0, Math.floor((new Date(tournamentState.countdownEndsAt).getTime() - now) / 1000));
     const minutes = Math.floor(remaining / 60);
@@ -36,6 +38,7 @@ export default function ParticipantView({ userTeam, fixtures, tournamentState }:
   })();
 
   const isFixtureRevealed =
+    now !== null &&
     Boolean(tournamentState?.countdownEndsAt) &&
     now >= new Date(tournamentState.countdownEndsAt).getTime();
 

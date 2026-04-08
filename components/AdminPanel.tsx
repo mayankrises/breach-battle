@@ -618,7 +618,7 @@ function MatchChallengeEditor({
 export default function AdminPanel({ teams, fixtures, tournamentState, adminAccounts, testUsers, challenges }: any) {
   const router = useRouter();
   const [activeTab, setActiveTab] = useState<"overview" | "challenges" | "bracket">("overview");
-  const [now, setNow] = useState(Date.now());
+  const [now, setNow] = useState<number | null>(null);
   const [countdownEndInput, setCountdownEndInput] = useState("");
 
   // Statuses
@@ -643,6 +643,7 @@ export default function AdminPanel({ teams, fixtures, tournamentState, adminAcco
   };
 
   useEffect(() => {
+    setNow(Date.now()); // only set on client — avoids SSR/hydration mismatch
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
   }, []);
@@ -656,6 +657,7 @@ export default function AdminPanel({ teams, fixtures, tournamentState, adminAcco
   }, [tournamentState?.countdownEndsAt]);
 
   const countdownText = useMemo(() => {
+    if (now === null) return "—";
     if (!tournamentState?.countdownEndsAt) return "Not started";
     const remaining = Math.max(0, Math.floor((new Date(tournamentState.countdownEndsAt).getTime() - now) / 1000));
     const minutes = Math.floor(remaining / 60);
