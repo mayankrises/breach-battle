@@ -17,6 +17,10 @@ export default async function Dashboard() {
       orderBy: { order: "asc" },
       include: {
         matchChallenges: { select: { id: true, orderNum: true, challengeId: true } },
+        submissions: {
+          where: { isCorrect: true },
+          select: { teamId: true, challengeId: true },
+        },
         session: { select: { status: true, scheduledStartAt: true, endsAt: true } },
       },
     }),

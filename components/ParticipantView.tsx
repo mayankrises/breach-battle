@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   Users, UserPlus, Trophy, Clock, LogOut, Pencil, CheckCircle2,
-  XCircle, Crown, Hourglass, Copy, Check, Shield, Swords, ExternalLink,
+  XCircle, Crown, Hourglass, Copy, Check, Shield, Swords, ExternalLink, Share2,
   Zap, Play
 } from "lucide-react";
 import { signOut } from "next-auth/react";
@@ -18,6 +18,7 @@ export default function ParticipantView({ userTeam, fixtures, tournamentState }:
   const [teamActionStatus, setTeamActionStatus] = useState("");
   const [leavingTeam, setLeavingTeam] = useState(false);
   const [joinCodeStatus, setJoinCodeStatus] = useState("");
+  const [inviteLinkStatus, setInviteLinkStatus] = useState("");
   const [createError, setCreateError] = useState("");
   const [joinError, setJoinError] = useState("");
   const router = useRouter();
@@ -162,6 +163,43 @@ export default function ParticipantView({ userTeam, fixtures, tournamentState }:
     }
   };
 
+  const copyInviteLink = async (code: string) => {
+    const inviteUrl = `${window.location.origin}/join?code=${encodeURIComponent(code)}`;
+    try {
+      await navigator.clipboard.writeText(inviteUrl);
+      setInviteLinkStatus("Invite link copied!");
+      setTimeout(() => setInviteLinkStatus(""), 2000);
+    } catch {
+      setInviteLinkStatus("Could not copy invite link.");
+    }
+  };
+
+  const sortedMembers = [...(userTeam?.members ?? [])].sort((a: any, b: any) =>
+    (a.name || a.email).localeCompare(b.name || b.email)
+  );
+  const leaderId = sortedMembers[0]?.id ?? null;
+
+  const teamMatchHistory = fixtures
+    .filter((m: any) => userTeam && (m.teamAId === userTeam.id || m.teamBId === userTeam.id) && m.winnerId)
+    .sort((a: any, b: any) => b.round - a.round || b.order - a.order)
+    .map((match: any) => {
+      const isWin = userTeam ? match.winnerId === userTeam.id : false;
+      const opponent = userTeam && match.teamAId === userTeam.id ? match.teamB : match.teamA;
+      const solvedChallengeCount = new Set(
+        (match.submissions || [])
+          .filter((submission: any) => userTeam && submission.teamId === userTeam.id)
+          .map((submission: any) => submission.challengeId)
+      ).size;
+      return {
+        id: match.id,
+        round: match.round,
+        opponentName: opponent?.name ?? "TBD",
+        resultText: isWin ? "Won" : "Lost",
+        solvedChallengeCount,
+        totalChallenges: match.matchChallenges?.length ?? 0,
+      };
+    });
+
   // --- No team: registration screen ---
   if (!userTeam) {
     return (
@@ -227,7 +265,7 @@ export default function ParticipantView({ userTeam, fixtures, tournamentState }:
   // --- Has team: main participant dashboard ---
   return (
     <div className="space-y-6">
-      {/* Team card */}
+        {/* Team card */}
       <div className="rounded-2xl border border-cyan-500/20 bg-slate-900/70 p-5 backdrop-blur">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="flex items-center gap-3">
@@ -240,19 +278,37 @@ export default function ParticipantView({ userTeam, fixtures, tournamentState }:
             </div>
           </div>
 
-          {/* Join code */}
+          {/* Join code + invite link */}
           <div className="inline-flex items-center gap-3 rounded-xl border border-slate-700/50 bg-slate-800/60 px-4 py-2.5">
             <div>
               <p className="text-[10px] font-semibold uppercase tracking-widest text-slate-500">Join Code</p>
               <p className="font-mono text-xl font-black tracking-[0.25em] text-white">{userTeam.joinCode}</p>
+              <p className="mt-1 text-[11px] text-slate-400">
+                Invite link:{" "}
+                <a
+                  href={`/join?code=${encodeURIComponent(userTeam.joinCode)}`}
+                  className="text-cyan-300 underline-offset-2 hover:underline"
+                >
+                  /join?code={userTeam.joinCode}
+                </a>
+              </p>
             </div>
-            <button
-              onClick={() => copyJoinCode(userTeam.joinCode)}
-              className="rounded-lg border border-slate-600/30 bg-slate-700/30 p-2 text-slate-400 transition hover:text-cyan-400"
-              title="Copy"
-            >
-              {joinCodeStatus === "Copied!" ? <Check className="h-4 w-4 text-emerald-400" /> : <Copy className="h-4 w-4" />}
-            </button>
+            <div className="flex items-center gap-1">
+              <button
+                onClick={() => copyJoinCode(userTeam.joinCode)}
+                className="rounded-lg border border-slate-600/30 bg-slate-700/30 p-2 text-slate-400 transition hover:text-cyan-400"
+                title="Copy join code"
+              >
+                {joinCodeStatus === "Copied!" ? <Check className="h-4 w-4 text-emerald-400" /> : <Copy className="h-4 w-4" />}
+              </button>
+              <button
+                onClick={() => copyInviteLink(userTeam.joinCode)}
+                className="rounded-lg border border-slate-600/30 bg-slate-700/30 p-2 text-slate-400 transition hover:text-cyan-400"
+                title="Copy invite link"
+              >
+                <Share2 className="h-4 w-4" />
+              </button>
+            </div>
           </div>
 
           {/* Countdown */}
@@ -266,14 +322,27 @@ export default function ParticipantView({ userTeam, fixtures, tournamentState }:
         </div>
 
         {/* Members */}
-        <div className="mt-4 flex flex-wrap gap-2">
-          {userTeam.members.map((m: any) => (
-            <div key={m.id} className="flex items-center gap-2 rounded-full border border-slate-700/40 bg-slate-800/40 px-3 py-1.5">
-              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-              <span className="text-sm text-slate-200">{m.name || m.email}</span>
-            </div>
-          ))}
-          <span className="flex items-center text-xs text-slate-500 px-2">
+        <div className="mt-4 rounded-xl border border-slate-700/30 bg-slate-800/30 p-3">
+          <p className="mb-2 text-xs font-semibold uppercase tracking-widest text-slate-500">Team Members</p>
+          <div className="space-y-2">
+            {sortedMembers.map((m: any) => {
+              const role = m.id === leaderId ? "Leader" : "Member";
+              return (
+                <div key={m.id} className="flex items-center justify-between rounded-lg border border-slate-700/40 bg-slate-900/40 px-3 py-2">
+                  <div className="flex items-center gap-2">
+                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                    <span className="text-sm text-slate-200">{m.name || m.email}</span>
+                  </div>
+                  <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                    role === "Leader" ? "bg-cyan-500/15 text-cyan-300" : "bg-slate-700/60 text-slate-300"
+                  }`}>
+                    {role}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+          <span className="mt-2 flex items-center text-xs text-slate-500">
             {userTeam.members.length}/3 members
           </span>
         </div>
@@ -306,9 +375,43 @@ export default function ParticipantView({ userTeam, fixtures, tournamentState }:
           >
             <LogOut className="h-3.5 w-3.5" /> Sign out
           </button>
-          {teamActionStatus && <span className="text-xs text-slate-400">{teamActionStatus}</span>}
+          {(teamActionStatus || inviteLinkStatus) && (
+            <span className="text-xs text-slate-400">{teamActionStatus || inviteLinkStatus}</span>
+          )}
         </div>
       </div>
+
+      {/* Team match history */}
+      <section className="rounded-2xl border border-slate-700/30 bg-slate-900/60 p-5 backdrop-blur">
+        <h3 className="mb-3 text-base font-bold text-white">Team Match History</h3>
+        {!teamMatchHistory.length ? (
+          <p className="text-sm text-slate-400">No completed matches yet.</p>
+        ) : (
+          <div className="space-y-2">
+            {teamMatchHistory.map((match: any) => (
+              <div key={match.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-700/40 bg-slate-800/30 px-3 py-2.5">
+                <div>
+                  <p className="text-sm font-semibold text-white">
+                    Round {match.round} vs {match.opponentName}
+                  </p>
+                  <p className="text-xs text-slate-400">
+                    Challenges solved: {match.solvedChallengeCount}/{match.totalChallenges}
+                  </p>
+                </div>
+                <span
+                  className={`rounded-full px-2.5 py-1 text-xs font-bold ${
+                    match.resultText === "Won"
+                      ? "border border-emerald-500/30 bg-emerald-500/10 text-emerald-300"
+                      : "border border-rose-500/30 bg-rose-500/10 text-rose-300"
+                  }`}
+                >
+                  {match.resultText}
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
 
       {/* ── Match card — visible only after fixtures are revealed ──────────── */}
       {currentMatch && isFixtureRevealed && (
