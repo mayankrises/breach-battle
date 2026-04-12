@@ -17,11 +17,12 @@ model User {
 }
 
 model Team {
-  id        String   @id @default(cuid())
-  name      String   @unique
-  joinCode  String   @unique
-  members   User[]
-  createdAt DateTime @default(now())
+  id           String   @id @default(cuid())
+  name         String   @unique
+  joinCode     String   @unique
+  members      User[]
+  createdAt    DateTime @default(now())
+  disqualified Boolean  @default(false)
 }
 
 model Matchup {
