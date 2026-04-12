@@ -76,28 +76,6 @@ export default function SignInPage() {
             <BadgeCheck className="h-4 w-4" /> Continue with Google
           </button>
 
-          <div className="mx-auto mt-6 flex w-full max-w-md flex-col gap-3">
-            <div className="flex items-center gap-4 py-2">
-              <div className="h-px flex-1 bg-white/10"></div>
-              <span className="text-xs font-bold uppercase tracking-widest text-slate-500">Development Bypass</span>
-              <div className="h-px flex-1 bg-white/10"></div>
-            </div>
-            
-            <button
-              onClick={() => signIn("test-account")}
-              className="flex w-full cursor-pointer items-center justify-center gap-3 rounded-xl border border-white/10 bg-white/5 px-5 py-3 text-sm font-semibold text-white transition hover:bg-white/10 hover:shadow-lg active:scale-[0.98]"
-            >
-              <Users className="h-4 w-4 text-cyan-400" /> Login as Test Participant
-            </button>
-
-            <button
-              onClick={() => signIn("test-admin-account")}
-              className="flex w-full cursor-pointer items-center justify-center gap-3 rounded-xl border border-white/10 bg-white/5 px-5 py-3 text-sm font-semibold text-white transition hover:bg-white/10 hover:shadow-lg active:scale-[0.98]"
-            >
-              <Shield className="h-4 w-4 text-emerald-400" /> Login as Test Admin
-            </button>
-          </div>
-
         </section>
       </div>
     </main>
