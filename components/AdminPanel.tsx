@@ -1035,89 +1035,46 @@ export default function AdminPanel({ teams, fixtures, tournamentState, adminAcco
         {/* Tab: Overview */}
         {activeTab === "overview" && (
           <div className="grid gap-6 lg:grid-cols-2">
-            {/* Teams */}
+            {/* Admin accounts */}
             <div className="rounded-2xl border border-slate-700/40 bg-slate-900/60 p-5">
-              <h2 className="mb-4 flex items-center gap-2 text-base font-bold text-white">
-                <Users className="h-4 w-4 text-cyan-400" /> Registered Teams
-                <span className="ml-auto text-xs text-slate-500">{teams.length} teams</span>
-              </h2>
-              <div className="space-y-3 max-h-96 overflow-y-auto pr-1">
-                {teams.map((team: any) => (
-                  <div key={team.id} className="rounded-xl border border-slate-700/30 bg-slate-800/40 p-3">
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <p className="font-bold text-white text-sm">{team.name}</p>
-                        <p className="font-mono text-[11px] text-slate-500">Join: {team.joinCode}</p>
-                      </div>
-                      <button
-                        onClick={async () => {
-                          setTeamActionStatus("Deleting...");
-                          const res = await fetch("/api/team/delete", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ teamId: team.id }) });
-                          setTeamActionStatus(res.ok ? "Deleted." : "Failed.");
-                          router.refresh();
-                        }}
-                        className="rounded-lg border border-rose-500/20 bg-rose-500/10 p-1.5 text-rose-400 transition hover:bg-rose-500/20"
-                        title="Delete team"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-                    <div className="mt-2 flex flex-wrap gap-1.5">
-                      {team.members.map((m: any) => (
-                        <span key={m.id} className="rounded-full border border-slate-600/30 bg-slate-700/30 px-2.5 py-0.5 text-xs text-slate-300">
-                          {m.name || m.email}
-                        </span>
-                      ))}
-                    </div>
-                    <p className="mt-2 text-[11px] text-slate-500">{team.members.length}/3 members</p>
+              <h3 className="mb-4 flex items-center gap-2 text-base font-bold text-white">
+                <UserCog className="h-4 w-4 text-rose-400" /> Admin Accounts
+              </h3>
+              <div className="flex gap-2 mb-4">
+                <input
+                  value={newAdminEmail}
+                  onChange={(e) => setNewAdminEmail(e.target.value)}
+                  placeholder="admin@iiitl.ac.in"
+                  className="flex-1 rounded-xl border border-slate-600/50 bg-slate-800/80 px-3 py-2 text-sm text-white placeholder-slate-500"
+                />
+                <button
+                  onClick={async () => {
+                    setAdminStatus("Adding...");
+                    const res = await fetch("/api/admin/accounts", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: newAdminEmail }) });
+                    setAdminStatus(res.ok ? "Added." : "Failed.");
+                    setNewAdminEmail("");
+                    router.refresh();
+                  }}
+                  className="rounded-xl border border-rose-500/30 bg-rose-500/15 px-4 py-2 text-sm font-bold text-rose-300 transition hover:bg-rose-500/25"
+                >
+                  Add
+                </button>
+              </div>
+              {adminStatus && <p className="mb-2 text-xs text-rose-400">{adminStatus}</p>}
+              <div className="space-y-1.5 overflow-y-auto max-h-60 pr-1">
+                {adminAccounts.map((a: BasicEntity) => (
+                  <div key={a.id} className="flex items-center justify-between rounded-xl border border-slate-700/30 bg-slate-800/30 px-3 py-2 text-xs text-slate-300">
+                    <span>{a.email}</span>
+                    <button onClick={async () => { await fetch("/api/admin/accounts", { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: a.email }) }); router.refresh(); }} className="text-rose-400 hover:text-rose-300">
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
                   </div>
                 ))}
               </div>
-              {teamActionStatus && <p className="mt-2 text-xs text-rose-400">{teamActionStatus}</p>}
             </div>
 
-            {/* Right column: admin + test users */}
-            <div className="space-y-4">
-              {/* Admin accounts */}
-              <div className="rounded-2xl border border-slate-700/40 bg-slate-900/60 p-4">
-                <h3 className="mb-3 flex items-center gap-2 text-sm font-bold text-white">
-                  <UserCog className="h-4 w-4 text-rose-400" /> Admin Accounts
-                </h3>
-                <div className="flex gap-2 mb-2">
-                  <input
-                    value={newAdminEmail}
-                    onChange={(e) => setNewAdminEmail(e.target.value)}
-                    placeholder="admin@iiitl.ac.in"
-                    className="flex-1 rounded-xl border border-slate-600/50 bg-slate-800/80 px-3 py-2 text-sm text-white placeholder-slate-500"
-                  />
-                  <button
-                    onClick={async () => {
-                      setAdminStatus("Adding...");
-                      const res = await fetch("/api/admin/accounts", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: newAdminEmail }) });
-                      setAdminStatus(res.ok ? "Added." : "Failed.");
-                      setNewAdminEmail("");
-                      router.refresh();
-                    }}
-                    className="rounded-xl border border-rose-500/30 bg-rose-500/15 px-4 py-2 text-sm font-bold text-rose-300 transition hover:bg-rose-500/25"
-                  >
-                    Add
-                  </button>
-                </div>
-                {adminStatus && <p className="mb-2 text-xs text-rose-400">{adminStatus}</p>}
-                <div className="space-y-1.5">
-                  {adminAccounts.map((a: BasicEntity) => (
-                    <div key={a.id} className="flex items-center justify-between rounded-xl border border-slate-700/30 bg-slate-800/30 px-3 py-2 text-xs text-slate-300">
-                      <span>{a.email}</span>
-                      <button onClick={async () => { await fetch("/api/admin/accounts", { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: a.email }) }); router.refresh(); }} className="text-rose-400 hover:text-rose-300">
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              {/* Test users */}
-              <div className="rounded-2xl border border-slate-700/40 bg-slate-900/60 p-4">
+            {/* Test users */}
+            <div className="rounded-2xl border border-slate-700/40 bg-slate-900/60 p-5">
                 <h3 className="mb-3 flex items-center gap-2 text-sm font-bold text-white">
                   <UserPlus className="h-4 w-4 text-violet-400" /> Test Login Users
                 </h3>
@@ -1164,8 +1121,7 @@ export default function AdminPanel({ teams, fixtures, tournamentState, adminAcco
                 </div>
               </div>
             </div>
-          </div>
-        )}
+          )}
 
         {/* Tab: Teams */}
         {activeTab === "teams" && (
