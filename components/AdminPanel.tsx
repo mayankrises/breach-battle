@@ -2,7 +2,7 @@
 import {
   Play, ShieldCheck, Save, Plus, UserCog, UserPlus, Trash2, LogIn,
   Flag, Upload, Edit3, X, ChevronDown, ChevronUp, Zap,
-  Users, Swords, Trophy, Clock
+  Users, Swords, Trophy, Clock, UserX, ArrowRightLeft, AlertTriangle,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -614,10 +614,205 @@ function MatchChallengeEditor({
   );
 }
 
+// ----- Team Manager Sub-Component -----
+function TeamManager({ teams, fixtures, onRefresh }: { teams: any[]; fixtures: any[]; onRefresh: () => void }) {
+  const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [moveTarget, setMoveTarget] = useState<Record<string, string>>({}); // userId -> targetTeamId
+  const [actionStatus, setActionStatus] = useState<Record<string, string>>({});
+
+  const setStatus = (teamId: string, msg: string) =>
+    setActionStatus((p) => ({ ...p, [teamId]: msg }));
+
+  // Build match record per team from fixtures
+  const matchRecord = (teamId: string) => {
+    let wins = 0, losses = 0;
+    for (const f of fixtures) {
+      const isA = f.teamAId === teamId;
+      const isB = f.teamBId === teamId;
+      if (!isA && !isB) continue;
+      if (!f.winnerId) continue;
+      if (f.winnerId === teamId) wins++;
+      else losses++;
+    }
+    return { wins, losses };
+  };
+
+  const removeMember = async (teamId: string, userId: string) => {
+    setStatus(teamId, "Removing member...");
+    const res = await fetch("/api/team/remove-member", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ userId }),
+    });
+    const data = await res.json().catch(() => ({}));
+    setStatus(teamId, res.ok ? "Member removed." : (data.error || "Failed."));
+    if (res.ok) onRefresh();
+  };
+
+  const moveMember = async (teamId: string, userId: string) => {
+    const targetTeamId = moveTarget[userId];
+    if (!targetTeamId) { setStatus(teamId, "Select a destination team first."); return; }
+    setStatus(teamId, "Moving member...");
+    const res = await fetch("/api/team/move-member", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ userId, targetTeamId }),
+    });
+    const data = await res.json().catch(() => ({}));
+    setStatus(teamId, res.ok ? "Member moved." : (data.error || "Failed."));
+    if (res.ok) { setMoveTarget((p) => { const n = { ...p }; delete n[userId]; return n; }); onRefresh(); }
+  };
+
+  const disqualifyTeam = async (teamId: string, teamName: string) => {
+    if (!confirm(`Disqualify "${teamName}"? Their opponent will advance in the bracket.`)) return;
+    setStatus(teamId, "Disqualifying...");
+    const res = await fetch("/api/team/disqualify", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ teamId }),
+    });
+    const data = await res.json().catch(() => ({}));
+    setStatus(teamId, res.ok ? `Disqualified. ${data.matchesResolved} match(es) resolved.` : (data.error || "Failed."));
+    if (res.ok) onRefresh();
+  };
+
+  const otherTeams = (currentTeamId: string) => teams.filter((t) => t.id !== currentTeamId && !t.disqualified);
+
+  return (
+    <div className="space-y-3">
+      <div className="flex items-center justify-between">
+        <p className="text-sm font-bold text-white">
+          All Teams <span className="text-slate-400">({teams.length})</span>
+        </p>
+        <p className="text-xs text-slate-500">{teams.filter((t) => t.disqualified).length} disqualified</p>
+      </div>
+
+      {teams.length === 0 && (
+        <div className="rounded-xl border border-dashed border-slate-700/50 bg-slate-800/20 py-10 text-center text-sm text-slate-500">
+          No teams registered yet.
+        </div>
+      )}
+
+      {teams.map((team: any) => {
+        const { wins, losses } = matchRecord(team.id);
+        const isExpanded = expandedId === team.id;
+        return (
+          <div
+            key={team.id}
+            className={`rounded-2xl border overflow-hidden transition-all ${
+              team.disqualified
+                ? "border-rose-500/20 bg-rose-500/5"
+                : "border-slate-700/40 bg-slate-900/60"
+            }`}
+          >
+            {/* Row header */}
+            <div className="flex items-center gap-3 p-4">
+              <div className="flex-1 min-w-0">
+                <div className="flex flex-wrap items-center gap-2 mb-0.5">
+                  <p className="font-bold text-white text-sm truncate">{team.name}</p>
+                  {team.disqualified && (
+                    <span className="inline-flex items-center gap-1 rounded-full border border-rose-500/40 bg-rose-500/15 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-rose-400">
+                      <AlertTriangle className="h-2.5 w-2.5" /> Disqualified
+                    </span>
+                  )}
+                </div>
+                <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-500">
+                  <span className="font-mono">Join: {team.joinCode}</span>
+                  <span>{team.members.length}/3 members</span>
+                  <span className="text-emerald-400 font-semibold">{wins}W</span>
+                  <span className="text-rose-400 font-semibold">{losses}L</span>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-1.5 shrink-0">
+                {!team.disqualified && (
+                  <button
+                    onClick={() => disqualifyTeam(team.id, team.name)}
+                    className="flex items-center gap-1.5 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-1.5 text-xs font-bold text-rose-400 transition hover:bg-rose-500/20"
+                    title="Disqualify team"
+                  >
+                    <UserX className="h-3.5 w-3.5" /> DQ
+                  </button>
+                )}
+                <button
+                  onClick={() => setExpandedId(isExpanded ? null : team.id)}
+                  className="rounded-xl border border-slate-600/30 bg-slate-700/30 p-1.5 text-slate-400 transition hover:bg-slate-700/60"
+                >
+                  {isExpanded ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+                </button>
+              </div>
+            </div>
+
+            {/* Status message */}
+            {actionStatus[team.id] && (
+              <p className="px-4 pb-2 text-xs text-slate-300">{actionStatus[team.id]}</p>
+            )}
+
+            {/* Expanded: member list */}
+            {isExpanded && (
+              <div className="border-t border-slate-700/40 bg-slate-900/50 p-4 space-y-2">
+                {team.members.length === 0 && (
+                  <p className="text-xs text-slate-500 italic">No members in this team.</p>
+                )}
+                {team.members.map((member: any) => (
+                  <div
+                    key={member.id}
+                    className="rounded-xl border border-slate-700/30 bg-slate-800/40 p-3 space-y-2"
+                  >
+                    {/* Member info */}
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <p className="text-sm font-semibold text-white">{member.name || "—"}</p>
+                        <p className="text-xs text-slate-400 font-mono">{member.email}</p>
+                      </div>
+                      <button
+                        onClick={() => removeMember(team.id, member.id)}
+                        className="flex items-center gap-1 rounded-lg border border-rose-500/20 bg-rose-500/10 px-2.5 py-1.5 text-xs font-semibold text-rose-400 transition hover:bg-rose-500/20"
+                      >
+                        <X className="h-3 w-3" /> Remove
+                      </button>
+                    </div>
+
+                    {/* Move member row */}
+                    <div className="flex items-center gap-2">
+                      <ArrowRightLeft className="h-3.5 w-3.5 shrink-0 text-slate-500" />
+                      <select
+                        value={moveTarget[member.id] ?? ""}
+                        onChange={(e) =>
+                          setMoveTarget((p) => ({ ...p, [member.id]: e.target.value }))
+                        }
+                        className="flex-1 rounded-xl border border-slate-600/50 bg-slate-800/80 px-3 py-1.5 text-xs text-white"
+                      >
+                        <option value="">Move to team...</option>
+                        {otherTeams(team.id).map((t: any) => (
+                          <option key={t.id} value={t.id}>
+                            {t.name} ({t.members.length}/3)
+                          </option>
+                        ))}
+                      </select>
+                      <button
+                        onClick={() => moveMember(team.id, member.id)}
+                        disabled={!moveTarget[member.id]}
+                        className="rounded-xl border border-cyan-500/30 bg-cyan-500/15 px-3 py-1.5 text-xs font-bold text-cyan-300 transition hover:bg-cyan-500/25 disabled:opacity-40"
+                      >
+                        Move
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 // ----- Main Admin Panel -----
 export default function AdminPanel({ teams, fixtures, tournamentState, adminAccounts, testUsers, challenges }: any) {
   const router = useRouter();
-  const [activeTab, setActiveTab] = useState<"overview" | "challenges" | "bracket">("overview");
+  const [activeTab, setActiveTab] = useState<"overview" | "teams" | "challenges" | "bracket">("overview");
   const [now, setNow] = useState<number | null>(null);
   const [countdownEndInput, setCountdownEndInput] = useState("");
 
@@ -715,6 +910,7 @@ export default function AdminPanel({ teams, fixtures, tournamentState, adminAcco
 
   const TABS = [
     { id: "overview", label: "Overview", icon: Users },
+    { id: "teams", label: `Teams (${teams.length})`, icon: UserCog },
     { id: "challenges", label: `Challenges (${challenges?.length ?? 0})`, icon: Flag },
     { id: "bracket", label: "Bracket", icon: Trophy },
   ] as const;
@@ -969,6 +1165,11 @@ export default function AdminPanel({ teams, fixtures, tournamentState, adminAcco
               </div>
             </div>
           </div>
+        )}
+
+        {/* Tab: Teams */}
+        {activeTab === "teams" && (
+          <TeamManager teams={teams} fixtures={fixtures} onRefresh={() => router.refresh()} />
         )}
 
         {/* Tab: Challenges */}
