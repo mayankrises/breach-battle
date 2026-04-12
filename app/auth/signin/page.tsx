@@ -84,14 +84,14 @@ export default function SignInPage() {
             </div>
             
             <button
-              onClick={() => signIn("test-account", { email: "rajeevmanocha74@gmail.com", callbackUrl: "/" })}
+              onClick={() => signIn("test-account")}
               className="flex w-full cursor-pointer items-center justify-center gap-3 rounded-xl border border-white/10 bg-white/5 px-5 py-3 text-sm font-semibold text-white transition hover:bg-white/10 hover:shadow-lg active:scale-[0.98]"
             >
               <Users className="h-4 w-4 text-cyan-400" /> Login as Test Participant
             </button>
 
             <button
-              onClick={() => signIn("test-admin-account", { email: "rajeevmanocha74@gmail.com", callbackUrl: "/" })}
+              onClick={() => signIn("test-admin-account")}
               className="flex w-full cursor-pointer items-center justify-center gap-3 rounded-xl border border-white/10 bg-white/5 px-5 py-3 text-sm font-semibold text-white transition hover:bg-white/10 hover:shadow-lg active:scale-[0.98]"
             >
               <Shield className="h-4 w-4 text-emerald-400" /> Login as Test Admin
