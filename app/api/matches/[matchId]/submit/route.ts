@@ -16,14 +16,14 @@ export async function POST(req: NextRequest, { params }: { params: { matchId: st
     return NextResponse.json({ error: "challengeId and flag are required." }, { status: 400 });
   }
 
-  // Get user's team
+  // Get user's team and ID
   const user = await prisma.user.findUnique({
     where: { email: session.user.email! },
-    select: { teamId: true },
+    select: { id: true, teamId: true },
   });
 
-  if (!user?.teamId) {
-    return NextResponse.json({ error: "You are not in a team." }, { status: 403 });
+  if (!user?.id || !user?.teamId) {
+    return NextResponse.json({ error: "You are not in a team or user record missing." }, { status: 403 });
   }
 
   const matchup = await prisma.matchup.findUnique({
@@ -80,6 +80,7 @@ export async function POST(req: NextRequest, { params }: { params: { matchId: st
   await prisma.challengeSubmission.create({
     data: {
       teamId: user.teamId,
+      userId: user.id,
       matchupId: params.matchId,
       challengeId,
       flag: flag.trim(),

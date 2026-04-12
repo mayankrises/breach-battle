@@ -10,7 +10,7 @@ import { signOut } from "next-auth/react";
 import FixtureBracket from "@/components/FixtureBracket";
 import Link from "next/link";
 
-export default function ParticipantView({ userTeam, fixtures, tournamentState }: any) {
+export default function ParticipantView({ user, userTeam, fixtures, tournamentState, solveCount }: any) {
   const [joinCode, setJoinCode] = useState("");
   const [teamName, setTeamName] = useState("");
   const [renameTeamName, setRenameTeamName] = useState("");
@@ -94,6 +94,10 @@ export default function ParticipantView({ userTeam, fixtures, tournamentState }:
 
     return { type: "pending", title: "Match Pending", message: "Waiting for your match to start." };
   })();
+
+  const totalMatches = fixtures.filter((m: any) => userTeam && (m.teamAId === userTeam.id || m.teamBId === userTeam.id) && m.winnerId).length;
+  const totalWins = fixtures.filter((m: any) => userTeam && m.winnerId === userTeam.id).length;
+  const totalLosses = totalMatches - totalWins;
 
   const handleCreateTeam = async () => {
     setCreateError("");
@@ -265,87 +269,103 @@ export default function ParticipantView({ userTeam, fixtures, tournamentState }:
   // --- Has team: main participant dashboard ---
   return (
     <div className="space-y-6">
+      {/* Profile & Stats Header */}
+      <div className="grid gap-4 md:grid-cols-2">
         {/* Team card */}
-      <div className="rounded-2xl border border-cyan-500/20 bg-slate-900/70 p-5 backdrop-blur">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <div className="rounded-xl border border-cyan-500/20 bg-cyan-500/10 p-2.5">
-              <Shield className="h-6 w-6 text-cyan-400" />
+        <div className="rounded-2xl border border-cyan-500/20 bg-slate-900/70 p-5 backdrop-blur">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div className="flex items-center gap-3">
+              <div className="rounded-xl border border-cyan-500/20 bg-cyan-500/10 p-2.5">
+                <Shield className="h-6 w-6 text-cyan-400" />
+              </div>
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-widest text-cyan-400">Your Team</p>
+                <h2 className="text-xl font-black text-white">{userTeam.name}</h2>
+              </div>
             </div>
-            <div>
-              <p className="text-[11px] font-semibold uppercase tracking-widest text-cyan-400">Your Team</p>
-              <h2 className="text-xl font-black text-white">{userTeam.name}</h2>
-            </div>
-          </div>
 
-          {/* Join code + invite link */}
-          <div className="inline-flex items-center gap-3 rounded-xl border border-slate-700/50 bg-slate-800/60 px-4 py-2.5">
-            <div>
-              <p className="text-[10px] font-semibold uppercase tracking-widest text-slate-500">Join Code</p>
-              <p className="font-mono text-xl font-black tracking-[0.25em] text-white">{userTeam.joinCode}</p>
-              <p className="mt-1 text-[11px] text-slate-400">
-                Invite link:{" "}
-                <a
-                  href={`/join?code=${encodeURIComponent(userTeam.joinCode)}`}
-                  className="text-cyan-300 underline-offset-2 hover:underline"
-                >
-                  /join?code={userTeam.joinCode}
-                </a>
-              </p>
-            </div>
-            <div className="flex items-center gap-1">
+            {/* Join code + invite link */}
+            <div className="inline-flex items-center gap-3 rounded-xl border border-slate-700/50 bg-slate-800/60 px-4 py-2.5">
+              <div>
+                <p className="text-[10px] font-semibold uppercase tracking-widest text-slate-500">Join Code</p>
+                <p className="font-mono text-xl font-black tracking-[0.25em] text-white">{userTeam.joinCode}</p>
+              </div>
               <button
                 onClick={() => copyJoinCode(userTeam.joinCode)}
                 className="rounded-lg border border-slate-600/30 bg-slate-700/30 p-2 text-slate-400 transition hover:text-cyan-400"
-                title="Copy join code"
               >
                 {joinCodeStatus === "Copied!" ? <Check className="h-4 w-4 text-emerald-400" /> : <Copy className="h-4 w-4" />}
-              </button>
-              <button
-                onClick={() => copyInviteLink(userTeam.joinCode)}
-                className="rounded-lg border border-slate-600/30 bg-slate-700/30 p-2 text-slate-400 transition hover:text-cyan-400"
-                title="Copy invite link"
-              >
-                <Share2 className="h-4 w-4" />
               </button>
             </div>
           </div>
 
-          {/* Countdown */}
-          <div className="rounded-xl border border-slate-700/50 bg-slate-800/60 px-4 py-2.5">
-            <p className="text-[10px] uppercase tracking-widest text-slate-500">Reveal Countdown</p>
-            <p className="flex items-center gap-1.5 font-mono text-sm font-black text-white">
-              <Clock className="h-3.5 w-3.5 text-slate-400" />
-              {countdownText}
-            </p>
+          {/* Members */}
+          <div className="mt-4 rounded-xl border border-slate-700/30 bg-slate-800/30 p-3">
+            <p className="mb-2 text-xs font-semibold uppercase tracking-widest text-slate-500">Team Roster</p>
+            <div className="space-y-2">
+              {sortedMembers.map((m: any) => {
+                const role = m.id === leaderId ? "Leader" : "Member";
+                return (
+                  <div key={m.id} className="flex items-center justify-between rounded-lg border border-slate-700/40 bg-slate-900/40 px-3 py-2">
+                    <div className="flex items-center gap-2">
+                      {m.image ? (
+                        <img src={m.image} className="h-5 w-5 rounded-md" alt="" />
+                      ) : (
+                        <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                      )}
+                      <span className="text-sm text-slate-200">{m.name || m.email}</span>
+                    </div>
+                    <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                      role === "Leader" ? "bg-cyan-500/15 text-cyan-300" : "bg-slate-700/60 text-slate-300"
+                    }`}>
+                      {role}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
           </div>
         </div>
 
-        {/* Members */}
-        <div className="mt-4 rounded-xl border border-slate-700/30 bg-slate-800/30 p-3">
-          <p className="mb-2 text-xs font-semibold uppercase tracking-widest text-slate-500">Team Members</p>
-          <div className="space-y-2">
-            {sortedMembers.map((m: any) => {
-              const role = m.id === leaderId ? "Leader" : "Member";
-              return (
-                <div key={m.id} className="flex items-center justify-between rounded-lg border border-slate-700/40 bg-slate-900/40 px-3 py-2">
-                  <div className="flex items-center gap-2">
-                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-                    <span className="text-sm text-slate-200">{m.name || m.email}</span>
-                  </div>
-                  <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
-                    role === "Leader" ? "bg-cyan-500/15 text-cyan-300" : "bg-slate-700/60 text-slate-300"
-                  }`}>
-                    {role}
-                  </span>
-                </div>
-              );
-            })}
+        {/* Personal Combat Stats */}
+        <div className="rounded-2xl border border-violet-500/20 bg-slate-900/70 p-5 backdrop-blur">
+          <div className="mb-4 flex items-center gap-3">
+            <div className="rounded-xl border border-violet-500/20 bg-violet-500/10 p-2.5">
+              <Zap className="h-6 w-6 text-violet-400" />
+            </div>
+            <div>
+              <p className="text-[11px] font-semibold uppercase tracking-widest text-violet-400">Combat Stats</p>
+              <h2 className="text-xl font-black text-white">Personal Profile</h2>
+            </div>
           </div>
-          <span className="mt-2 flex items-center text-xs text-slate-500">
-            {userTeam.members.length}/3 members
-          </span>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div className="rounded-xl border border-slate-700/50 bg-slate-800/40 p-4 text-center">
+              <p className="text-[10px] font-bold uppercase tracking-widest text-slate-500">Solved</p>
+              <p className="text-2xl font-black text-emerald-400">{solveCount}</p>
+              <p className="text-[10px] text-slate-500">Challenges</p>
+            </div>
+            <div className="rounded-xl border border-slate-700/50 bg-slate-800/40 p-4 text-center">
+              <p className="text-[10px] font-bold uppercase tracking-widest text-slate-500">Record</p>
+              <p className="text-2xl font-black text-white">{totalWins}<span className="text-slate-500 mx-1">-</span>{totalLosses}</p>
+              <p className="text-[10px] text-slate-500">W/L History</p>
+            </div>
+          </div>
+
+          <div className="mt-4 rounded-xl border border-slate-700/30 bg-slate-800/30 p-3">
+            <div className="flex items-center justify-between">
+              <span className="text-xs text-slate-400">Tournament Progress</span>
+              <span className="text-[10px] font-bold text-violet-400 uppercase tracking-widest">Active</span>
+            </div>
+            <div className="mt-2 h-1.5 w-full rounded-full bg-slate-800">
+              <div 
+                className="h-full rounded-full bg-gradient-to-r from-violet-500 to-fuchsia-500 shadow-[0_0_10px_rgba(139,92,246,0.3)]"
+                style={{ width: `${Math.min(100, (totalMatches / (fixtures.length || 1)) * 100)}%` }}
+              />
+            </div>
+          </div>
         </div>
+      </div>
 
         {/* Rename + sign out */}
         <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-slate-700/30 pt-4">

@@ -8,12 +8,13 @@ datasource db {
 }
 
 model User {
-  id     String  @id @default(cuid())
-  email  String  @unique
-  name   String?
-  image  String?
-  teamId String?
-  team   Team?   @relation(fields: [teamId], references: [id])
+  id          String                @id @default(cuid())
+  email       String                @unique
+  name        String?
+  image       String?
+  teamId      String?
+  team        Team?                 @relation(fields: [teamId], references: [id])
+  submissions ChallengeSubmission[]
 }
 
 model Team {
@@ -97,6 +98,7 @@ model MatchChallenge {
 model ChallengeSubmission {
   id          String   @id @default(cuid())
   teamId      String
+  userId      String   // Track which individual member solved it
   matchupId   String
   challengeId String
   flag        String
@@ -105,8 +107,10 @@ model ChallengeSubmission {
 
   matchup   Matchup   @relation(fields: [matchupId], references: [id], onDelete: Cascade)
   challenge Challenge @relation(fields: [challengeId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id])
 
   @@index([teamId, matchupId])
+  @@index([userId])
 }
 
 model MatchSession {

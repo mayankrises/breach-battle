@@ -61,7 +61,12 @@ export default async function Dashboard() {
   // Participant view
   const user = await prisma.user.findUnique({
     where: { email: session.user.email! },
-    include: { team: { include: { members: true } } },
+    include: {
+      team: { include: { members: true } },
+      _count: {
+        select: { submissions: { where: { isCorrect: true } } }
+      }
+    },
   });
 
   return (
@@ -76,14 +81,23 @@ export default async function Dashboard() {
         {/* Header */}
         <header className="mb-6 rounded-2xl border border-red-500/20 bg-slate-900/80 p-5 backdrop-blur">
           <div className="flex flex-wrap items-center justify-between gap-4">
-            <div>
-              <p className="text-[11px] font-bold uppercase tracking-[0.3em] text-red-400 mb-0.5">
-                Breach Battle
-              </p>
-              <h1 className="text-2xl font-black tracking-tight text-white">
-                Fast-paced CTF Knockout
-              </h1>
-              <p className="text-xs text-slate-500 mt-0.5">Solve challenges. Eliminate opponents. Rise to the top.</p>
+            <div className="flex items-center gap-4">
+              {user?.image ? (
+                <img src={user.image} alt={user.name || ""} className="h-12 w-12 rounded-xl border border-white/10" />
+              ) : (
+                <div className="flex h-12 w-12 items-center justify-center rounded-xl border border-white/10 bg-white/5">
+                  <span className="text-xl font-bold text-slate-400">{(user?.name || user?.email || "?")[0].toUpperCase()}</span>
+                </div>
+              )}
+              <div>
+                <p className="text-[11px] font-bold uppercase tracking-[0.3em] text-red-400 mb-0.5">
+                  Breach Battle
+                </p>
+                <h1 className="text-2xl font-black tracking-tight text-white">
+                  Fast-paced CTF Knockout
+                </h1>
+                <p className="text-xs text-slate-500 mt-0.5">Solve challenges. Eliminate opponents. Rise to the top.</p>
+              </div>
             </div>
             <div className="text-right">
               <p className="text-sm font-semibold text-white">{user?.name}</p>
@@ -93,9 +107,11 @@ export default async function Dashboard() {
         </header>
 
         <ParticipantView
+          user={user}
           userTeam={user?.team}
           fixtures={fixtureDisplay}
           tournamentState={tournamentState}
+          solveCount={user?._count?.submissions ?? 0}
         />
       </div>
     </div>
